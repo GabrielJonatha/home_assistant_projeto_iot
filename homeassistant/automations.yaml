@@ -1,6 +1,9 @@
+# ==============================================================================
+# AUTOMAÇÕES FIXAS — SENSOR VIRTUAL (MQTT)
+# ==============================================================================
 - id: 'auto_calor_critico_30c'
   alias: 'Automação Fixa: Ligar Ventilador se Temperatura >= 30°C'
-  description: 'Aciona o ventilador automaticamente quando a temperatura atinge 30°C'
+  description: 'Aciona o ventilador automaticamente e envia alerta no WhatsApp quando a temperatura atinge 30°C (sem depender do LLM)'
   trigger:
     - platform: numeric_state
       entity_id: sensor.temperatura_ambiente
@@ -13,22 +16,162 @@
     - service: mqtt.publish
       data:
         topic: "bot/saida"
-        payload: '{"origem": "home_assistant", "destinatario": "ADMIN", "texto": "🔥 [HOME ASSISTANT] Alerta automático: Temperatura atingiu >= 30°C. Ventilador ligado!"}'
+        payload: '{"origem": "home_assistant", "destinatario": "ADMIN", "texto": "🔥 [HOME ASSISTANT] Alerta automático: Temperatura ambiente atingiu >= 30°C. Ventilador ligado!"}'
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        title: "🔥 Alerta IoT — Temperatura Crítica"
+        message: "Temperatura ambiente atingiu >= 30°C. Ventilador acionado automaticamente!"
   mode: single
 
-# --- TEMPLATE PARA SENSORES REAIS DO CELULAR (Companion App) ---
-# Passo 1: Pareie o app Home Assistant no celular usando a URL pública da porta 8123.
-# Passo 2: Em Configurações -> Dispositivos e Serviços -> Mobile App, habilite os sensores
-#          de temperatura da bateria e luminosidade (light_sensor) e anote os nomes exatos.
-# Passo 3: Descomente o bloco abaixo, troque SEU_CELULAR pelo nome do aparelho e, se quiser
-#          evitar sobrescrita pelo sensor virtual, execute: docker compose stop sensor-virtual
+# ==============================================================================
+# AUTOMAÇÕES — HARDWARE REAL (CELULAR SAMSUNG SM-A175F)
+# ==============================================================================
+- id: 'celular_alerta_bateria_baixa'
+  alias: 'Celular Alerta Bateria Baixa'
+  description: 'Notifica no WhatsApp e via Push quando a bateria do celular cai para 20% ou menos fora do carregador'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.sm_a175f_battery_level
+      below: 21
+  condition:
+    - condition: state
+      entity_id: binary_sensor.sm_a175f_is_charging
+      state: 'off'
+  action:
+    - service: mqtt.publish
+      data:
+        topic: "bot/saida"
+        payload: >
+          {"origem": "home_assistant_celular", "destinatario": "ADMIN", "texto": "🪫 [CELULAR SM-A175F] Bateria baixa: {{ states('sensor.sm_a175f_battery_level') }}%. Conecte o carregador!"}
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        title: "🪫 Bateria Baixa (IoT)"
+        message: "Seu celular atingiu {{ states('sensor.sm_a175f_battery_level') }}% de bateria."
+  mode: single
+
+- id: 'celular_alerta_bateria_cheia'
+  alias: 'Celular Alerta Bateria Cheia'
+  description: 'Notifica no WhatsApp e via Push quando a bateria atinge 95% enquanto está carregando'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.sm_a175f_battery_level
+      above: 94
+  condition:
+    - condition: state
+      entity_id: binary_sensor.sm_a175f_is_charging
+      state: 'on'
+  action:
+    - service: mqtt.publish
+      data:
+        topic: "bot/saida"
+        payload: >
+          {"origem": "home_assistant_celular", "destinatario": "ADMIN", "texto": "🔋 [CELULAR SM-A175F] Carga quase completa ({{ states('sensor.sm_a175f_battery_level') }}%). Já pode desconectar da tomada!"}
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        title: "🔋 Carga Completa (IoT)"
+        message: "Bateria em {{ states('sensor.sm_a175f_battery_level') }}%. Já pode retirar do carregador."
+  mode: single
+
+- id: 'celular_alerta_temperatura_alta'
+  alias: 'Celular Alerta Temperatura Alta'
+  description: 'Detecta superaquecimento real na bateria do celular, liga o ventilador IoT e alerta no WhatsApp'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.sm_a175f_battery_temperature
+      above: 37.9
+  condition: []
+  action:
+    - service: switch.turn_on
+      target:
+        entity_id: switch.ventilador
+    - service: mqtt.publish
+      data:
+        topic: "bot/saida"
+        payload: >
+          {"origem": "home_assistant_celular", "destinatario": "ADMIN", "texto": "🌡️ [CELULAR SM-A175F] Alerta de superaquecimento real: bateria em {{ states('sensor.sm_a175f_battery_temperature') }}°C! Ventilador IoT ligado."}
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        title: "🌡️ Temperatura Alta no Celular"
+        message: "Bateria atingiu {{ states('sensor.sm_a175f_battery_temperature') }}°C! Ventilador IoT ligado."
+  mode: single
+
+- id: 'celular_luz_baixa_acender_lampada'
+  alias: 'Celular Luz Baixa Acender Lampada'
+  description: 'Usa o sensor de luz real do celular para acender automaticamente a lâmpada IoT quando o ambiente escurece'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.sm_a175f_light_sensor
+      below: 30
+  condition:
+    - condition: state
+      entity_id: switch.lampada
+      state: 'off'
+  action:
+    - service: switch.turn_on
+      target:
+        entity_id: switch.lampada
+    - service: mqtt.publish
+      data:
+        topic: "bot/saida"
+        payload: >
+          {"origem": "home_assistant_celular", "destinatario": "ADMIN", "texto": "💡 [SENSOR DE LUZ REAL] Ambiente escureceu ({{ states('sensor.sm_a175f_light_sensor') }} lx). Lâmpada IoT ligada automaticamente!"}
+  mode: single
+
+- id: 'celular_luz_alta_apagar_lampada'
+  alias: 'Celular Luz Alta Apagar Lampada'
+  description: 'Apaga a lâmpada IoT automaticamente quando a luminosidade real do celular ultrapassa 200 lx'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.sm_a175f_light_sensor
+      above: 200
+  condition:
+    - condition: state
+      entity_id: switch.lampada
+      state: 'on'
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.lampada
+    - service: mqtt.publish
+      data:
+        topic: "bot/saida"
+        payload: >
+          {"origem": "home_assistant_celular", "destinatario": "ADMIN", "texto": "☀️ [SENSOR DE LUZ REAL] Ambiente iluminado ({{ states('sensor.sm_a175f_light_sensor') }} lx). Lâmpada IoT desligada para economia."}
+  mode: single
+
+- id: 'celular_modo_apresentacao_refresh'
+  alias: 'Celular Modo Apresentacao Refresh'
+  description: 'Envia comando silencioso command_update_sensors para o Android Companion App enquanto o Modo Apresentação estiver ativo'
+  trigger:
+    - platform: time_pattern
+      seconds: "/15"
+  condition:
+    - condition: state
+      entity_id: input_boolean.modo_apresentacao_celular
+      state: 'on'
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "command_update_sensors"
+  mode: single
+
+# ==============================================================================
+# OPCIONAL — PONTE DIRETA DOS SENSORES DO CELULAR PARA O MQTT PRINCIPAL
+# Descomente abaixo (e pare o sensor-virtual com: docker compose stop sensor-virtual)
+# caso queira que o Agente LLM leia o celular como sensor principal em casa/telemetria/estado.
+# ==============================================================================
 # - id: 'ponte_celular_para_mqtt'
 #   alias: 'Ponte: Enviar Sensores Reais do Celular para o MQTT'
 #   trigger:
 #     - platform: state
 #       entity_id:
-#         - sensor.SEU_CELULAR_battery_temperature
-#         - sensor.SEU_CELULAR_light_sensor
+#         - sensor.sm_a175f_battery_temperature
+#         - sensor.sm_a175f_light_sensor
 #   action:
 #     - service: mqtt.publish
 #       data:
@@ -36,9 +179,9 @@
 #         retain: true
 #         payload: >
 #           {
-#             "temperatura": {{ states('sensor.SEU_CELULAR_battery_temperature') | float(25.0) }},
+#             "temperatura": {{ states('sensor.sm_a175f_battery_temperature') | float(25.0) }},
 #             "umidade": {{ states('sensor.umidade_ambiente') | float(55.0) }},
-#             "luminosidade": {{ states('sensor.SEU_CELULAR_light_sensor') | int(200) }},
+#             "luminosidade": {{ states('sensor.sm_a175f_light_sensor') | int(200) }},
 #             "cenario": "hardware_real_celular",
 #             "atuadores": {
 #               "ventilador": "{{ states('switch.ventilador') | upper }}",

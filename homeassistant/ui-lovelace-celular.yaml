@@ -1,0 +1,137 @@
+title: Hardware Real — Celular (SM-A175F)
+views:
+  - title: Sensores do Celular
+    path: celular_view
+    icon: mdi:cellphone-wireless
+    cards:
+      - type: horizontal-stack
+        cards:
+          - type: gauge
+            entity: sensor.sm_a175f_battery_temperature
+            name: Temp. Bateria (Real)
+            unit: "°C"
+            min: 15
+            max: 50
+            needle: true
+            severity:
+              green: 20
+              yellow: 35
+              red: 38
+          - type: gauge
+            entity: sensor.sm_a175f_light_sensor
+            name: Luminosidade (Real)
+            unit: "lx"
+            min: 0
+            max: 1000
+            needle: true
+            severity:
+              red: 0
+              yellow: 30
+              green: 150
+          - type: gauge
+            entity: sensor.sm_a175f_battery_level
+            name: Bateria
+            unit: "%"
+            min: 0
+            max: 100
+            needle: true
+            severity:
+              red: 0
+              yellow: 20
+              green: 40
+
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Ler Sensores Agora
+            icon: mdi:refresh-circle
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: command_update_sensors
+          - type: button
+            entity: input_boolean.modo_apresentacao_celular
+            name: Modo Apresentação (15s)
+            icon: mdi:presentation-play
+            show_state: true
+            tap_action:
+              action: toggle
+
+      - type: entities
+        title: Telemetria em Tempo Real — Samsung SM-A175F
+        show_header_toggle: false
+        entities:
+          - entity: sensor.sm_a175f_battery_temperature
+            name: Temperatura da Bateria
+          - entity: sensor.sm_a175f_light_sensor
+            name: Sensor de Luz Ambiente
+          - entity: sensor.sm_a175f_battery_level
+            name: Nível da Bateria
+          - entity: binary_sensor.sm_a175f_is_charging
+            name: Carregando
+          - entity: sensor.sm_a175f_charger_type
+            name: Tipo de Carregador
+          - entity: sensor.sm_a175f_battery_power
+            name: Potência da Bateria
+          - entity: sensor.sm_a175f_battery_health
+            name: Saúde da Bateria
+          - entity: sensor.sm_a175f_wi_fi_signal_strength
+            name: Sinal Wi-Fi
+          - entity: sensor.sm_a175f_wi_fi_link_speed
+            name: Velocidade Wi-Fi
+          - entity: sensor.sm_a175f_screen_brightness
+            name: Brilho da Tela
+          - entity: binary_sensor.sm_a175f_interactive
+            name: Tela Ativa
+          - entity: sensor.sm_a175f_steps_sensor
+            name: Contador de Passos
+          - entity: sensor.sm_a175f_internal_storage
+            name: Armazenamento Interno
+
+      - type: entities
+        title: Automações / Triggers do Celular (Ative ou Teste Aqui)
+        show_header_toggle: false
+        entities:
+          - entity: automation.celular_alerta_bateria_baixa
+            name: Alerta Bateria Baixa (<= 20%)
+          - entity: automation.celular_alerta_bateria_cheia
+            name: Alerta Bateria Cheia (>= 95%)
+          - entity: automation.celular_alerta_temperatura_alta
+            name: Alerta Temperatura Alta (>= 38°C)
+          - entity: automation.celular_luz_baixa_acender_lampada
+            name: Pouca Luz (< 30 lx) -> Ligar Lâmpada
+          - entity: automation.celular_luz_alta_apagar_lampada
+            name: Muita Luz (> 200 lx) -> Desligar Lâmpada
+          - entity: switch.lampada
+            name: Estado da Lâmpada (Atuador IoT)
+          - entity: switch.ventilador
+            name: Estado do Ventilador (Atuador IoT)
+
+      - type: history-graph
+        title: Comparativo — Temperatura Real (Celular) vs. Virtual (MQTT)
+        hours_to_show: 3
+        refresh_interval: 10
+        entities:
+          - entity: sensor.sm_a175f_battery_temperature
+            name: Celular Real (°C)
+          - entity: sensor.temperatura_ambiente
+            name: Sensor Virtual (°C)
+
+      - type: history-graph
+        title: Histórico de Luminosidade Real do Celular (Últimas 3h)
+        hours_to_show: 3
+        refresh_interval: 10
+        entities:
+          - entity: sensor.sm_a175f_light_sensor
+            name: Luz Ambiente Real (lx)
+
+      - type: history-graph
+        title: Histórico de Bateria (%) e Sinal Wi-Fi (dBm)
+        hours_to_show: 3
+        refresh_interval: 15
+        entities:
+          - entity: sensor.sm_a175f_battery_level
+            name: Bateria (%)
+          - entity: sensor.sm_a175f_wi_fi_signal_strength
+            name: Wi-Fi (dBm)

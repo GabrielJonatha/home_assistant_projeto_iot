@@ -1,6 +1,6 @@
 default_config:
 
-# Necessário para acesso via GitHub Codespaces / proxy reverso e Companion App no celular
+# Necessário para primeiro boot em GitHub Codespaces / proxy reverso e Companion App
 http:
   use_x_forwarded_for: true
   trusted_proxies:
@@ -9,15 +9,28 @@ http:
     - 0.0.0.0/0
     - ::/0
 
-# Carrega automaticamente o dashboard exportado em ui-lovelace.yaml na barra lateral
+# Helper para ativar atualização rápida dos sensores do celular durante a apresentação
+input_boolean:
+  modo_apresentacao_celular:
+    name: Modo Apresentação (Atualizar Celular a cada 15s)
+    icon: mdi:presentation-play
+    initial: false
+
+# Duas dashboards separadas na barra lateral: Sensores Virtuais vs. Hardware Real (Celular)
 lovelace:
   dashboards:
     painel-iot:
       mode: yaml
-      title: Monitoramento IoT
+      title: Sensores Virtuais (IoT)
       icon: mdi:home-analytics
       show_in_sidebar: true
       filename: ui-lovelace.yaml
+    painel-celular:
+      mode: yaml
+      title: Celular Real (SM-A175F)
+      icon: mdi:cellphone-wireless
+      show_in_sidebar: true
+      filename: ui-lovelace-celular.yaml
 
 automation: !include automations.yaml
 
