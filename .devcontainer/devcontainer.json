@@ -19,7 +19,8 @@
       "onAutoForward": "silent"
     }
   },
-  "postCreateCommand": "bash -c '[ -f .env ] || (cp .env.example .env && echo \"⚠️ .env criado a partir de .env.example — preencha LLM_PRIMARY_API_KEY, ALLOWED_NUMBERS e ADMIN_WHATSAPP antes de rodar docker compose up.\")'",
+  "postCreateCommand": "bash -c 'chmod +x scripts/*.sh 2>/dev/null || true; [ -f .env ] || (cp .env.example .env && echo \"⚠️ .env criado a partir de .env.example — preencha LLM_PRIMARY_API_KEY, ALLOWED_NUMBERS e ADMIN_WHATSAPP antes de rodar docker compose up.\")'",
+  "postStartCommand": "bash scripts/codespace_boot.sh",
   "customizations": {
     "vscode": {
       "extensions": [

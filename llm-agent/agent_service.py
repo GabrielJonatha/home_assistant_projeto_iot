@@ -1,6 +1,8 @@
 import os
+import sys
 import json
 import time
+import signal
 import sqlite3
 import threading
 import warnings
@@ -60,6 +62,8 @@ state_lock = threading.Lock()
 
 conn = sqlite3.connect(DB_PATH, check_same_thread=False)
 with db_lock:
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("""
     CREATE TABLE IF NOT EXISTS leituras (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,9 +73,26 @@ with db_lock:
         luminosidade INTEGER
     )
     """)
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS alertas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        remetente TEXT,
+        metrica TEXT,
+        operador TEXT,
+        valor REAL
+    )
+    """)
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS estado_kv (
+        chave TEXT PRIMARY KEY,
+        valor TEXT
+    )
+    """)
     conn.commit()
+    _rows_al = conn.execute("SELECT id, remetente, metrica, operador, valor FROM alertas").fetchall()
+    _row_modo = conn.execute("SELECT valor FROM estado_kv WHERE chave = 'modo_contexto'").fetchone()
 
-# --- Estado em Memória ---
+# --- Estado em Memória (restaurado do SQLite) ---
 ultimo_estado = {
     "temperatura": 25.5,
     "umidade": 58.0,
@@ -83,9 +104,12 @@ ultimo_estado = {
         "bomba_irrigacao": "OFF",
     },
 }
-alertas_ativos = []
+alertas_ativos = [
+    {"id": r[0], "remetente": r[1], "metrica": r[2], "operador": r[3], "valor": r[4]}
+    for r in _rows_al
+]
 confirmacoes_pendentes = {}
-modo_contexto = "normal"
+modo_contexto = _row_modo[0] if _row_modo else "normal"
 rate_limit_tracker = defaultdict(deque)
 device_timers = {}
 device_timer_info = {}
@@ -512,7 +536,15 @@ def executar_tool(nome, args, remetente, contexto_turno):
             registrar_auditoria(remetente, "bloqueio_allowlist", {"tool": "criar_alerta", "args": args})
             return {"status": "BLOQUEADO", "erro": "Métrica ou operador inválido."}
         valor = float(args["valor"])
+        with db_lock:
+            cur = conn.execute(
+                "INSERT INTO alertas (remetente, metrica, operador, valor) VALUES (?, ?, ?, ?)",
+                (remetente, metrica, operador, valor),
+            )
+            alerta_id = cur.lastrowid
+            conn.commit()
         alerta = {
+            "id": alerta_id,
             "remetente": remetente,
             "metrica": metrica,
             "operador": operador,
@@ -534,6 +566,12 @@ def executar_tool(nome, args, remetente, contexto_turno):
         if modo not in {"normal", "dormir", "ausente", "estufa"}:
             return {"status": "BLOQUEADO", "erro": "Modo desconhecido."}
         modo_contexto = modo
+        with db_lock:
+            conn.execute(
+                "INSERT OR REPLACE INTO estado_kv (chave, valor) VALUES ('modo_contexto', ?)",
+                (modo_contexto,),
+            )
+            conn.commit()
         acoes_modo = []
         if modo == "dormir":
             acionar_dispositivo_seguro("lampada", "OFF", remetente)
@@ -931,6 +969,10 @@ def on_message(client, userdata, msg):
                 with state_lock:
                     if al in alertas_ativos:
                         alertas_ativos.remove(al)
+                if al.get("id") is not None:
+                    with db_lock:
+                        conn.execute("DELETE FROM alertas WHERE id = ?", (al["id"],))
+                        conn.commit()
 
     elif msg.topic == "bot/entrada":
         remetente = data.get("remetente", "ADMIN")
@@ -949,6 +991,25 @@ while True:
     except Exception as e:
         print(f"[H4-Agent] Aguardando Broker MQTT ({e})...")
         time.sleep(2)
+
+def encerrar_graciosamente(signum, frame):
+    print(f"[H4-Agent] Sinal {signum} recebido — salvando banco SQLite e encerrando com segurança...")
+    try:
+        with db_lock:
+            conn.commit()
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.close()
+    except Exception as e:
+        print(f"[H4-Agent] Aviso ao encerrar SQLite: {e}")
+    try:
+        mqtt_client.disconnect()
+    except Exception:
+        pass
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, encerrar_graciosamente)
+signal.signal(signal.SIGINT, encerrar_graciosamente)
 
 threading.Thread(target=monitorar_falha_sensor, daemon=True).start()
 mqtt_client.loop_forever()

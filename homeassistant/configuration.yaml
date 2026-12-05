@@ -1,5 +1,10 @@
 default_config:
 
+# Grava histórico e estado em disco a cada 5s para evitar perda caso o Codespace pause por inatividade
+recorder:
+  commit_interval: 5
+  purge_keep_days: 14
+
 # Necessário para primeiro boot em GitHub Codespaces / proxy reverso e Companion App
 http:
   use_x_forwarded_for: true
