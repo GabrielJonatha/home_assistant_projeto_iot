@@ -92,6 +92,7 @@ with db_lock:
     conn.commit()
     _rows_al = conn.execute("SELECT id, remetente, metrica, operador, valor FROM alertas").fetchall()
     _row_modo = conn.execute("SELECT valor FROM estado_kv WHERE chave = 'modo_contexto'").fetchone()
+    _row_cel = conn.execute("SELECT valor FROM estado_kv WHERE chave = 'estado_celular'").fetchone()
 
 # --- Estado em Memória (restaurado do SQLite) ---
 ultimo_estado = {
@@ -105,6 +106,10 @@ ultimo_estado = {
         "bomba_irrigacao": "OFF",
     },
 }
+try:
+    estado_celular = json.loads(_row_cel[0]) if _row_cel else {}
+except Exception:
+    estado_celular = {}
 alertas_ativos = [
     {"id": r[0], "remetente": r[1], "metrica": r[2], "operador": r[3], "valor": r[4]}
     for r in _rows_al
@@ -393,15 +398,48 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "criar_alerta",
-            "description": "Registra um alerta automático personalizado quando temperatura ou umidade ultrapassar ou cair abaixo de um valor.",
+            "description": (
+                "Registra um alerta automático personalizado para sensores do ambiente (temperatura, umidade) "
+                "ou do celular real Samsung SM-A175F (bateria_celular, temperatura_celular, luminosidade_celular)."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "metrica": {"type": "string", "enum": ["temperatura", "umidade"]},
+                    "metrica": {
+                        "type": "string",
+                        "enum": [
+                            "temperatura",
+                            "umidade",
+                            "bateria_celular",
+                            "temperatura_celular",
+                            "luminosidade_celular",
+                        ],
+                    },
                     "operador": {"type": "string", "enum": ["maior", "menor"]},
                     "valor": {"type": "number"},
                 },
                 "required": ["metrica", "operador", "valor"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ler_celular",
+            "description": (
+                "Lê todos os sensores reais do celular do usuário (Samsung SM-A175F conectado via Home Assistant): "
+                "porcentagem de bateria, se está carregando, tipo de carregador, potência, saúde da bateria, "
+                "temperatura real da bateria (°C), sensor de luz ambiente real (lx), sinal e velocidade Wi-Fi, "
+                "brilho da tela, passos e armazenamento interno."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "atualizar": {
+                        "type": "boolean",
+                        "description": "Se true, solicita ao celular uma nova leitura imediata antes de responder.",
+                    }
+                },
             },
         },
     },
@@ -457,9 +495,28 @@ def executar_tool(nome, args, remetente, contexto_turno):
 
     if nome == "ler_sensor":
         with state_lock:
-            res = dict(ultimo_estado)
-            res["modo_contexto"] = modo_contexto
+            res = {
+                "ambiente_virtual_iot": dict(ultimo_estado),
+                "celular_real_sm_a175f": dict(estado_celular) if estado_celular else {"status": "aguardando_telemetria"},
+                "modo_contexto": modo_contexto,
+            }
         registrar_auditoria(remetente, "tool:ler_sensor", {"args": args, "resultado": res})
+        return res
+
+    if nome == "ler_celular":
+        if args.get("atualizar"):
+            mqtt_client.publish("casa/celular/atualizar", "now")
+            time.sleep(2.5)
+        with state_lock:
+            res = (
+                dict(estado_celular)
+                if estado_celular
+                else {
+                    "status": "SEM_DADOS_AINDA",
+                    "mensagem": "Ainda não recebi telemetria do celular SM-A175F via MQTT (aguarde 1 min ou atualize o app Home Assistant).",
+                }
+            )
+        registrar_auditoria(remetente, "tool:ler_celular", {"args": args, "resultado": res})
         return res
 
     if nome == "listar_dispositivos":
@@ -565,7 +622,14 @@ def executar_tool(nome, args, remetente, contexto_turno):
     if nome == "criar_alerta":
         metrica = args.get("metrica")
         operador = args.get("operador")
-        if metrica not in {"temperatura", "umidade"} or operador not in {"maior", "menor"}:
+        metricas_permitidas = {
+            "temperatura",
+            "umidade",
+            "bateria_celular",
+            "temperatura_celular",
+            "luminosidade_celular",
+        }
+        if metrica not in metricas_permitidas or operador not in {"maior", "menor"}:
             registrar_auditoria(remetente, "bloqueio_allowlist", {"tool": "criar_alerta", "args": args})
             return {"status": "BLOQUEADO", "erro": "Métrica ou operador inválido."}
         valor = float(args["valor"])
@@ -641,7 +705,7 @@ def chamar_llm(base_url, api_key, model, messages, use_tools=True):
     body = {
         "model": model,
         "messages": messages,
-        "temperature": 0.2,
+        "temperature": 0.35,
     }
     if use_tools:
         body["tools"] = TOOLS
@@ -660,7 +724,8 @@ def tratar_comando_direto(remetente, texto):
         enviar_resposta(
             remetente,
             "🛠️ *Comandos Diretos (Funcionam mesmo em Fallback):*\n"
-            "• `/status` — Leituras atuais e modo\n"
+            "• `/status` — Leituras atuais, celular e modo\n"
+            "• `/celular` — Todos os sensores reais do Samsung SM-A175F\n"
             "• `/dispositivos` — Estado dos atuadores\n"
             "• `/ligar <ventilador|lampada|bomba> [min]`\n"
             "• `/desligar <ventilador|lampada|bomba>`\n"
@@ -669,20 +734,47 @@ def tratar_comando_direto(remetente, texto):
         )
         return True
 
+    if cmd == "/celular":
+        with state_lock:
+            cel = dict(estado_celular)
+        registrar_auditoria(remetente, "comando_direto:/celular", cel)
+        if not cel:
+            enviar_resposta(remetente, "📱 Ainda aguardando a primeira leitura MQTT do celular Samsung SM-A175F.")
+            return True
+        carreg = "Sim (" + str(cel.get("carregador", "?")) + ")" if cel.get("carregando") else "Não"
+        luz = f"{cel['luminosidade_real_lx']} lx" if cel.get("luminosidade_real_lx", -1) >= 0 else "não habilitado"
+        enviar_resposta(
+            remetente,
+            f"📱 *Celular Real ({cel.get('modelo', 'SM-A175F')}):*\n"
+            f"🔋 Bateria: *{cel.get('bateria_pct')}%* | Carregando: {carreg} ({cel.get('potencia_w')} W)\n"
+            f"🌡️ Temp. Bateria: *{cel.get('temperatura_bateria_c')}°C*\n"
+            f"☀️ Luz Real: *{luz}*\n"
+            f"📶 Wi-Fi: {cel.get('wifi_sinal_dbm')} dBm ({cel.get('wifi_velocidade_mbps')} Mbps)\n"
+            f"👣 Passos: {cel.get('passos')} | 💾 Armazenamento: {cel.get('armazenamento_pct')}%",
+        )
+        return True
+
     if cmd == "/status":
         with state_lock:
             st = dict(ultimo_estado)
             atu = st.get("atuadores", {})
+            cel = dict(estado_celular)
         registrar_auditoria(remetente, "comando_direto:/status", st)
+        linha_cel = (
+            f"\n📱 Celular ({cel.get('modelo', 'SM-A175F')}): 🔋 {cel.get('bateria_pct')}% | 🌡️ {cel.get('temperatura_bateria_c')}°C"
+            if cel
+            else ""
+        )
         enviar_resposta(
             remetente,
             f"📊 *Status Atual:*\n"
-            f"🌡️ Temp: {st.get('temperatura')}°C\n"
+            f"🌡️ Temp (Ambiente): {st.get('temperatura')}°C\n"
             f"💧 Umidade: {st.get('umidade')}%\n"
-            f"💡 Luz: {st.get('luminosidade')} lx\n"
+            f"💡 Luz (Virtual): {st.get('luminosidade')} lx\n"
             f"🧪 Cenário: {st.get('cenario', 'normal')}\n"
             f"⚙️ Modo: {modo_contexto}\n"
-            f"🔌 Atuadores: Ventilador={atu.get('ventilador', 'OFF')} | Lâmpada={atu.get('lampada', 'OFF')} | Bomba={atu.get('bomba_irrigacao', 'OFF')}",
+            f"🔌 Atuadores: Ventilador={atu.get('ventilador', 'OFF')} | Lâmpada={atu.get('lampada', 'OFF')} | Bomba={atu.get('bomba_irrigacao', 'OFF')}"
+            f"{linha_cel}",
         )
         return True
 
@@ -832,16 +924,22 @@ def processar_mensagem(remetente, texto):
     # 4. Orquestração com Agente LLM (memória curta + loop multi-etapa para encadeamento de tools)
     local_label = "estufa" if modo_contexto == "estufa" else "ambiente monitorado"
     system_prompt = (
-        f"Você é o Hermes, um assistente inteligente de IoT conversacional, claro e objetivo em português do Brasil.\n"
+        f"Você é o Hermes, assistente inteligente de IoT conversacional, natural e prestativo em português do Brasil.\n"
         f"Contexto atual: {local_label} | Modo de contexto: {modo_contexto} | Tempo máximo de acionamento: {MAX_DEVICE_DURATION_MIN} min.\n"
+        f"MAPA DO ECOSSISTEMA QUE VOCÊ MONITORA E CONTROLA:\n"
+        f"• *Sensores Virtuais do Ambiente (MQTT):* temperatura (°C), umidade (%), luminosidade simulada (lx) e cenário de simulação — consulte com `ler_sensor` ou histórico com `consultar_historico`.\n"
+        f"• *Celular Real do Usuário (Samsung SM-A175F via Home Assistant):* bateria (%), carregando/carregador/potência, saúde da bateria, temperatura real da bateria (°C), sensor de luz real do ambiente (lx), sinal/velocidade Wi-Fi, brilho da tela, passos e armazenamento — consulte com `ler_celular` (use `atualizar=true` se o usuário pedir para atualizar agora).\n"
+        f"• *Clima Externo Real (Open-Meteo):* temperatura e umidade reais da cidade — consulte com `consultar_clima_externo`.\n"
+        f"• *Atuadores Controláveis:* `ventilador`, `lampada` e `bomba_irrigacao` (ação crítica com 2FA) — controle com `controlar_dispositivo` e liste com `listar_dispositivos`.\n"
         f"REGRAS DE AÇÃO E SEGURANÇA:\n"
-        f"1. SEMPRE chame as tools reais para consultar sensores, histórico, clima externo, gráficos ou acionar dispositivos. Nunca invente valores.\n"
-        f"2. Quando o usuário pedir para ligar ou desligar QUALQUER dispositivo (inclusive bomba_irrigacao), VOCÊ DEVE CHAMAR `controlar_dispositivo` imediatamente — nunca peça confirmação 2FA por conta própria sem chamar a tool, pois é a tool que registra a trava 2FA no sistema.\n"
-        f"3. Em pedidos condicionais (ex.: 'tá quente aí? liga o ventilador se passar de 28°'), chame `ler_sensor` primeiro e, se a condição for verdadeira, chame `controlar_dispositivo` na rodada seguinte.\n"
-        f"4. Se `controlar_dispositivo` retornar `AGUARDANDO_CONFIRMACAO`, repasse claramente ao usuário que ele precisa responder SIM (ou !iot SIM se estiver falando consigo mesmo) ou NAO.\n"
+        f"1. SEMPRE chame as tools reais antes de responder sobre qualquer sensor, celular, clima ou dispositivo. Nunca invente valores.\n"
+        f"2. Se o usuário perguntar sobre o telefone/celular (bateria, temperatura, luz real, Wi-Fi, passos, armazenamento), chame `ler_celular` imediatamente!\n"
+        f"3. Quando o usuário pedir para ligar ou desligar QUALQUER dispositivo (inclusive bomba_irrigacao), VOCÊ DEVE CHAMAR `controlar_dispositivo` imediatamente — nunca peça confirmação 2FA por conta própria sem chamar a tool, pois é a tool que registra a trava 2FA no sistema.\n"
+        f"4. Em pedidos condicionais (ex.: 'tá quente aí? liga o ventilador se passar de 28°'), chame `ler_sensor` (ou `ler_celular`) primeiro e, se a condição for verdadeira, chame `controlar_dispositivo` na rodada seguinte.\n"
+        f"5. Se `controlar_dispositivo` retornar `AGUARDANDO_CONFIRMACAO`, avise claramente o usuário para responder SIM (ou !iot SIM se estiver falando consigo mesmo) ou NAO.\n"
         f"REGRAS DE FORMATAÇÃO PARA WHATSAPP:\n"
         f"• NUNCA use tabelas Markdown (|---|---|), NUNCA use `![imagem](...)`, NUNCA use `**negrito**` (no WhatsApp use apenas um asterisco: *negrito*) e NUNCA use títulos com `###`.\n"
-        f"• Use respostas curtas, naturais e bem organizadas com emojis e tópicos (`•`)."
+        f"• Responda em tom humano, claro e amigável, usando emojis e tópicos curtos (`•`)."
     )
 
     agora = time.time()
@@ -955,6 +1053,7 @@ def monitorar_falha_sensor():
 def on_connect(client, userdata, flags, rc):
     print(f"[H4-Agent] Conectado ao Broker MQTT ({MQTT_HOST}:{MQTT_PORT}) com código {rc}")
     client.subscribe("casa/telemetria/estado")
+    client.subscribe("casa/celular/estado")
     client.subscribe("casa/atuadores/+/estado")
     client.subscribe("bot/entrada")
 
@@ -1015,6 +1114,47 @@ def on_message(client, userdata, msg):
                 enviar_resposta(
                     al["remetente"],
                     f"🚨 *ALERTA PERSONALIZADO:* {al['metrica']} atingiu *{val}* "
+                    f"(limite configurado: {al['operador']} que {al['valor']}).",
+                )
+                registrar_auditoria(al["remetente"], "alerta_disparado", {"alerta": al, "valor_atual": val})
+                with state_lock:
+                    if al in alertas_ativos:
+                        alertas_ativos.remove(al)
+                if al.get("id") is not None:
+                    with db_lock:
+                        conn.execute("DELETE FROM alertas WHERE id = ?", (al["id"],))
+                        conn.commit()
+
+    elif msg.topic == "casa/celular/estado":
+        with state_lock:
+            estado_celular.clear()
+            estado_celular.update(data)
+            alertas_copia = list(alertas_ativos)
+        with db_lock:
+            conn.execute(
+                "INSERT OR REPLACE INTO estado_kv (chave, valor) VALUES ('estado_celular', ?)",
+                (json.dumps(data, ensure_ascii=False),),
+            )
+            conn.commit()
+
+        mapa_cel = {
+            "bateria_celular": data.get("bateria_pct"),
+            "temperatura_celular": data.get("temperatura_bateria_c"),
+            "luminosidade_celular": data.get("luminosidade_real_lx"),
+        }
+        for al in alertas_copia:
+            if al["metrica"] not in mapa_cel:
+                continue
+            val = mapa_cel[al["metrica"]]
+            if val is None or val < 0:
+                continue
+            disparou = (al["operador"] == "maior" and val > al["valor"]) or (
+                al["operador"] == "menor" and val < al["valor"]
+            )
+            if disparou:
+                enviar_resposta(
+                    al["remetente"],
+                    f"🚨 *ALERTA PERSONALIZADO (CELULAR):* {al['metrica']} atingiu *{val}* "
                     f"(limite configurado: {al['operador']} que {al['valor']}).",
                 )
                 registrar_auditoria(al["remetente"], "alerta_disparado", {"alerta": al, "valor_atual": val})

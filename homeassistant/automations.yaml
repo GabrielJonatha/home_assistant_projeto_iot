@@ -160,6 +160,71 @@
         message: "command_update_sensors"
   mode: single
 
+- id: 'celular_publicar_telemetria_mqtt'
+  alias: 'Celular Publicar Telemetria MQTT'
+  description: 'Publica todos os sensores reais do Samsung SM-A175F em casa/celular/estado para o Agente LLM consultar em tempo real'
+  trigger:
+    - platform: state
+      entity_id:
+        - sensor.sm_a175f_battery_level
+        - sensor.sm_a175f_battery_temperature
+        - sensor.sm_a175f_light_sensor
+        - binary_sensor.sm_a175f_is_charging
+        - sensor.sm_a175f_battery_state
+        - sensor.sm_a175f_charger_type
+        - sensor.sm_a175f_battery_power
+        - sensor.sm_a175f_wi_fi_signal_strength
+        - sensor.sm_a175f_wi_fi_link_speed
+        - sensor.sm_a175f_screen_brightness
+        - binary_sensor.sm_a175f_interactive
+        - sensor.sm_a175f_steps_sensor
+        - sensor.sm_a175f_internal_storage
+    - platform: homeassistant
+      event: start
+    - platform: time_pattern
+      minutes: "/1"
+  condition: []
+  action:
+    - service: mqtt.publish
+      data:
+        topic: "casa/celular/estado"
+        retain: true
+        payload: >
+          {
+            "modelo": "Samsung SM-A175F",
+            "bateria_pct": {{ states('sensor.sm_a175f_battery_level') | float(-1) }},
+            "carregando": {{ 'true' if is_state('binary_sensor.sm_a175f_is_charging', 'on') else 'false' }},
+            "estado_bateria": "{{ states('sensor.sm_a175f_battery_state') }}",
+            "carregador": "{{ states('sensor.sm_a175f_charger_type') }}",
+            "potencia_w": {{ states('sensor.sm_a175f_battery_power') | float(0) }},
+            "saude_bateria": "{{ states('sensor.sm_a175f_battery_health') }}",
+            "temperatura_bateria_c": {{ states('sensor.sm_a175f_battery_temperature') | float(-1) }},
+            "luminosidade_real_lx": {{ states('sensor.sm_a175f_light_sensor') | float(-1) }},
+            "wifi_sinal_dbm": {{ states('sensor.sm_a175f_wi_fi_signal_strength') | float(0) }},
+            "wifi_velocidade_mbps": {{ states('sensor.sm_a175f_wi_fi_link_speed') | float(0) }},
+            "brilho_tela": {{ states('sensor.sm_a175f_screen_brightness') | float(-1) }},
+            "tela_ativa": {{ 'true' if is_state('binary_sensor.sm_a175f_interactive', 'on') else 'false' }},
+            "passos": {{ states('sensor.sm_a175f_steps_sensor') | int(0) }},
+            "armazenamento_pct": {{ states('sensor.sm_a175f_internal_storage') | float(-1) }},
+            "atualizado_em": "{{ now().isoformat() }}"
+          }
+  mode: queued
+  max: 5
+
+- id: 'celular_atualizar_sob_demanda_mqtt'
+  alias: 'Celular Atualizar Sob Demanda MQTT'
+  description: 'Quando o Agente LLM publica em casa/celular/atualizar, solicita leitura imediata ao celular'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/atualizar"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "command_update_sensors"
+  mode: single
+
 # ==============================================================================
 # OPCIONAL — PONTE DIRETA DOS SENSORES DO CELULAR PARA O MQTT PRINCIPAL
 # Descomente abaixo (e pare o sensor-virtual com: docker compose stop sensor-virtual)
