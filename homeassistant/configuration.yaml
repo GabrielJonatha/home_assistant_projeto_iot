@@ -1,0 +1,73 @@
+default_config:
+
+# Necessário para acesso via GitHub Codespaces / proxy reverso e Companion App no celular
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+
+# Carrega automaticamente o dashboard exportado em ui-lovelace.yaml
+lovelace:
+  mode: yaml
+
+automation: !include automations.yaml
+
+mqtt:
+  sensor:
+    - name: "Temperatura Ambiente"
+      state_topic: "casa/telemetria/estado"
+      unit_of_measurement: "°C"
+      value_template: "{{ value_json.temperatura }}"
+      device_class: temperature
+      state_class: measurement
+    - name: "Umidade Ambiente"
+      state_topic: "casa/telemetria/estado"
+      unit_of_measurement: "%"
+      value_template: "{{ value_json.umidade }}"
+      device_class: humidity
+      state_class: measurement
+    - name: "Luminosidade Ambiente"
+      state_topic: "casa/telemetria/estado"
+      unit_of_measurement: "lx"
+      value_template: "{{ value_json.luminosidade }}"
+      device_class: illuminance
+      state_class: measurement
+    - name: "Cenário Ativo"
+      state_topic: "casa/telemetria/estado"
+      value_template: "{{ value_json.cenario | default('normal') }}"
+      icon: mdi:weather-partly-lightning
+  select:
+    - name: "Simulador de Cenário"
+      command_topic: "casa/simulacao/cenario_set"
+      state_topic: "casa/telemetria/estado"
+      value_template: "{{ value_json.cenario | default('normal') }}"
+      options:
+        - "normal"
+        - "onda_de_calor"
+        - "queda_umidade"
+        - "anomalia_abrupta"
+        - "falha_sensor"
+      icon: mdi:flask-outline
+  switch:
+    - name: "Ventilador"
+      state_topic: "casa/atuadores/ventilador/estado"
+      command_topic: "casa/atuadores/ventilador/set"
+      payload_on: "ON"
+      payload_off: "OFF"
+      icon: mdi:fan
+    - name: "Lâmpada"
+      state_topic: "casa/atuadores/lampada/estado"
+      command_topic: "casa/atuadores/lampada/set"
+      payload_on: "ON"
+      payload_off: "OFF"
+      icon: mdi:lightbulb
+    - name: "Bomba de Irrigação"
+      state_topic: "casa/atuadores/bomba_irrigacao/estado"
+      command_topic: "casa/atuadores/bomba_irrigacao/set"
+      payload_on: "ON"
+      payload_off: "OFF"
+      icon: mdi:water-pump

@@ -1,0 +1,48 @@
+- id: 'auto_calor_critico_30c'
+  alias: 'Automação Fixa: Ligar Ventilador se Temperatura >= 30°C'
+  description: 'Aciona o ventilador automaticamente quando a temperatura atinge 30°C'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.temperatura_ambiente
+      above: 29.9
+  condition: []
+  action:
+    - service: switch.turn_on
+      target:
+        entity_id: switch.ventilador
+    - service: mqtt.publish
+      data:
+        topic: "bot/saida"
+        payload: '{"origem": "home_assistant", "destinatario": "ADMIN", "texto": "🔥 [HOME ASSISTANT] Alerta automático: Temperatura atingiu >= 30°C. Ventilador ligado!"}'
+  mode: single
+
+# --- TEMPLATE PARA SENSORES REAIS DO CELULAR (Companion App) ---
+# Passo 1: Pareie o app Home Assistant no celular usando a URL pública da porta 8123.
+# Passo 2: Em Configurações -> Dispositivos e Serviços -> Mobile App, habilite os sensores
+#          de temperatura da bateria e luminosidade (light_sensor) e anote os nomes exatos.
+# Passo 3: Descomente o bloco abaixo, troque SEU_CELULAR pelo nome do aparelho e, se quiser
+#          evitar sobrescrita pelo sensor virtual, execute: docker compose stop sensor-virtual
+# - id: 'ponte_celular_para_mqtt'
+#   alias: 'Ponte: Enviar Sensores Reais do Celular para o MQTT'
+#   trigger:
+#     - platform: state
+#       entity_id:
+#         - sensor.SEU_CELULAR_battery_temperature
+#         - sensor.SEU_CELULAR_light_sensor
+#   action:
+#     - service: mqtt.publish
+#       data:
+#         topic: "casa/telemetria/estado"
+#         retain: true
+#         payload: >
+#           {
+#             "temperatura": {{ states('sensor.SEU_CELULAR_battery_temperature') | float(25.0) }},
+#             "umidade": {{ states('sensor.umidade_ambiente') | float(55.0) }},
+#             "luminosidade": {{ states('sensor.SEU_CELULAR_light_sensor') | int(200) }},
+#             "cenario": "hardware_real_celular",
+#             "atuadores": {
+#               "ventilador": "{{ states('switch.ventilador') | upper }}",
+#               "lampada": "{{ states('switch.lampada') | upper }}",
+#               "bomba_irrigacao": "{{ states('switch.bomba_de_irrigacao') | upper }}"
+#             }
+#           }

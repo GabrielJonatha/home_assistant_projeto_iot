@@ -1,0 +1,73 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: iot-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: iot-homeassistant
+    restart: unless-stopped
+    ports:
+      - "8123:8123"
+    volumes:
+      - ./homeassistant:/config
+    environment:
+      - TZ=${TIMEZONE:-America/Fortaleza}
+    depends_on:
+      - mosquitto
+
+  sensor-virtual:
+    build: ./sensor-virtual
+    container_name: iot-sensor-virtual
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - MQTT_HOST=mosquitto
+    depends_on:
+      - mosquitto
+
+  llm-agent:
+    build: ./llm-agent
+    container_name: iot-llm-agent
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - MQTT_HOST=mosquitto
+      - DATA_DIR=/app/data
+      - SHARED_DATA_DIR=/shared_data
+    volumes:
+      - shared_data:/app/data
+    depends_on:
+      - mosquitto
+
+  whatsapp-bridge:
+    build: ./whatsapp-bridge
+    container_name: iot-whatsapp-bridge
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - MQTT_HOST=mosquitto
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+    volumes:
+      - wa_auth:/app/.wwebjs_auth
+      - shared_data:/shared_data:ro
+    depends_on:
+      - mosquitto
+      - llm-agent
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  shared_data:
+  wa_auth:

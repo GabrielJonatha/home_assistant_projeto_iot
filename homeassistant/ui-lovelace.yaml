@@ -1,0 +1,85 @@
+title: Sistema IoT Inteligente (Hermes + MQTT)
+views:
+  - title: Painel Principal
+    path: default_view
+    icon: mdi:home-analytics
+    cards:
+      - type: horizontal-stack
+        cards:
+          - type: gauge
+            entity: sensor.temperatura_ambiente
+            name: Temperatura
+            unit: "°C"
+            min: 10
+            max: 45
+            needle: true
+            severity:
+              green: 18
+              yellow: 27
+              red: 30
+          - type: gauge
+            entity: sensor.umidade_ambiente
+            name: Umidade
+            unit: "%"
+            min: 0
+            max: 100
+            needle: true
+            severity:
+              red: 0
+              yellow: 35
+              green: 45
+          - type: gauge
+            entity: sensor.luminosidade_ambiente
+            name: Luminosidade
+            unit: "lx"
+            min: 0
+            max: 1000
+            needle: true
+
+      - type: entities
+        title: Controles de Dispositivos (Atuadores)
+        show_header_toggle: false
+        entities:
+          - entity: switch.ventilador
+            name: Ventilador
+          - entity: switch.lampada
+            name: Lâmpada
+          - entity: switch.bomba_de_irrigacao
+            name: Bomba de Irrigação (Ação Crítica / 2FA no Bot)
+
+      - type: entities
+        title: Telemetria & Simulação de Cenários
+        entities:
+          - entity: sensor.temperatura_ambiente
+          - entity: sensor.umidade_ambiente
+          - entity: sensor.luminosidade_ambiente
+          - entity: sensor.cenario_ativo
+          - entity: select.simulador_de_cenario
+            name: Alterar Cenário de Teste
+
+      - type: history-graph
+        title: Histórico de Temperatura (Últimas 3h)
+        hours_to_show: 3
+        refresh_interval: 10
+        entities:
+          - entity: sensor.temperatura_ambiente
+            name: Temperatura (°C)
+
+      - type: history-graph
+        title: Histórico de Umidade e Luminosidade (Últimas 3h)
+        hours_to_show: 3
+        refresh_interval: 10
+        entities:
+          - entity: sensor.umidade_ambiente
+            name: Umidade (%)
+          - entity: sensor.luminosidade_ambiente
+            name: Luminosidade (lx)
+
+      - type: history-graph
+        title: Histórico de Acionamento dos Atuadores (Últimas 3h)
+        hours_to_show: 3
+        refresh_interval: 10
+        entities:
+          - entity: switch.ventilador
+          - entity: switch.lampada
+          - entity: switch.bomba_de_irrigacao

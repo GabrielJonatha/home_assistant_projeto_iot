@@ -1,0 +1,32 @@
+{
+  "name": "Projeto IoT + Home Assistant + WhatsApp + LLM",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "latest",
+      "moby": true
+    }
+  },
+  "forwardPorts": [8123, 1883],
+  "portsAttributes": {
+    "8123": {
+      "label": "Home Assistant",
+      "onAutoForward": "notify",
+      "protocol": "http"
+    },
+    "1883": {
+      "label": "Mosquitto MQTT",
+      "onAutoForward": "silent"
+    }
+  },
+  "postCreateCommand": "bash -c '[ -f .env ] || (cp .env.example .env && echo \"⚠️ .env criado a partir de .env.example — preencha LLM_PRIMARY_API_KEY, ALLOWED_NUMBERS e ADMIN_WHATSAPP antes de rodar docker compose up.\")'",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-azuretools.vscode-docker",
+        "ms-python.python",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
+}
