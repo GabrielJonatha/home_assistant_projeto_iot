@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import json
 import time
@@ -111,6 +112,8 @@ alertas_ativos = [
 confirmacoes_pendentes = {}
 modo_contexto = _row_modo[0] if _row_modo else "normal"
 rate_limit_tracker = defaultdict(deque)
+historico_chat = defaultdict(lambda: deque(maxlen=10))
+HISTORICO_TTL_SECONDS = 900
 device_timers = {}
 device_timer_info = {}
 
@@ -134,11 +137,40 @@ def registrar_auditoria(remetente, acao, detalhes):
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def limpar_markdown_whatsapp(texto):
+    """Converte formatação Markdown pesada para texto limpo e nativo do WhatsApp."""
+    if not texto:
+        return ""
+    # Remove links/imagens Markdown tipo ![alt](url)
+    texto = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", texto)
+    # Converte links [label](url) para label (url)
+    texto = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", texto)
+    # Converte títulos ### Título em *Título*
+    texto = re.sub(r"(?m)^#{1,6}\s+(.+)$", r"*\1*", texto)
+    # Converte **negrito** em *negrito* (padrão WhatsApp)
+    texto = re.sub(r"\*\*(.+?)\*\*", r"*\1*", texto)
+    # Limpa tabelas Markdown quebradas
+    linhas_limpas = []
+    for linha in texto.splitlines():
+        st = linha.strip()
+        if re.match(r"^\|?[\s:\-]+\|[\s:\-\|]+$", st):
+            continue
+        if st.startswith("|") and st.endswith("|"):
+            celulas = [c.strip() for c in st.strip("|").split("|") if c.strip()]
+            if celulas:
+                linhas_limpas.append("• " + " — ".join(celulas))
+            continue
+        linhas_limpas.append(linha)
+    texto = "\n".join(linhas_limpas)
+    texto = re.sub(r"\n{3,}", "\n\n", texto)
+    return texto.strip()
+
+
 def enviar_resposta(destinatario, texto, imagem_path=None):
     payload = {
         "origem": "h4_llm_agent",
         "destinatario": destinatario,
-        "texto": texto,
+        "texto": limpar_markdown_whatsapp(texto),
     }
     if imagem_path:
         payload["imagem_path"] = imagem_path
@@ -337,7 +369,8 @@ TOOLS = [
             "name": "controlar_dispositivo",
             "description": (
                 "Liga ou desliga um atuador permitido (ventilador, lampada ou bomba_irrigacao). "
-                "Ligar a bomba_irrigacao exige confirmação explícita (2FA) do usuário."
+                "SEMPRE chame esta ferramenta quando o usuário pedir para ligar ou desligar qualquer atuador "
+                "(inclusive bomba_irrigacao); o backend gerencia automaticamente a confirmação 2FA e o tempo máximo."
             ),
             "parameters": {
                 "type": "object",
@@ -591,7 +624,10 @@ def executar_tool(nome, args, remetente, contexto_turno):
         img = gerar_grafico()
         if img:
             contexto_turno["imagem_path"] = img
-            res = {"status": "GRAFICO_GERADO", "arquivo": os.path.basename(img)}
+            res = {
+                "status": "GRAFICO_ANEXADO_AUTOMATICAMENTE",
+                "instrucao": "A imagem PNG do gráfico já será anexada automaticamente nesta resposta do WhatsApp. NÃO inclua caminhos de arquivo, links nem sintaxe ![...](...).",
+            }
         else:
             res = {"status": "SEM_DADOS", "mensagem": "Ainda não há leituras suficientes para gerar o gráfico."}
         registrar_auditoria(remetente, "tool:gerar_grafico", res)
@@ -793,21 +829,31 @@ def processar_mensagem(remetente, texto):
         if tratar_comando_direto(remetente, texto):
             return
 
-    # 4. Orquestração com Agente LLM (loop multi-etapa para encadeamento de tools)
+    # 4. Orquestração com Agente LLM (memória curta + loop multi-etapa para encadeamento de tools)
+    local_label = "estufa" if modo_contexto == "estufa" else "ambiente monitorado"
     system_prompt = (
-        f"Você é um assistente IoT objetivo e seguro em português do Brasil. "
-        f"Modo de contexto atual: {modo_contexto}. "
-        f"Limites de segurança: tempo máximo de acionamento = {MAX_DEVICE_DURATION_MIN} min; "
-        f"bomba_irrigacao exige confirmação 2FA do usuário antes de ligar. "
-        f"Sempre use as tools disponíveis para consultar sensores reais, histórico e acionar atuadores. "
-        f"Se o usuário pedir uma ação condicional (ex: 'liga o ventilador se passar de 28°'), "
-        f"consulte o sensor primeiro e, se a condição for verdadeira, chame controlar_dispositivo na sequência. "
-        f"Nunca invente leituras de sensores nem execute ações fora das tools."
+        f"Você é o Hermes, um assistente inteligente de IoT conversacional, claro e objetivo em português do Brasil.\n"
+        f"Contexto atual: {local_label} | Modo de contexto: {modo_contexto} | Tempo máximo de acionamento: {MAX_DEVICE_DURATION_MIN} min.\n"
+        f"REGRAS DE AÇÃO E SEGURANÇA:\n"
+        f"1. SEMPRE chame as tools reais para consultar sensores, histórico, clima externo, gráficos ou acionar dispositivos. Nunca invente valores.\n"
+        f"2. Quando o usuário pedir para ligar ou desligar QUALQUER dispositivo (inclusive bomba_irrigacao), VOCÊ DEVE CHAMAR `controlar_dispositivo` imediatamente — nunca peça confirmação 2FA por conta própria sem chamar a tool, pois é a tool que registra a trava 2FA no sistema.\n"
+        f"3. Em pedidos condicionais (ex.: 'tá quente aí? liga o ventilador se passar de 28°'), chame `ler_sensor` primeiro e, se a condição for verdadeira, chame `controlar_dispositivo` na rodada seguinte.\n"
+        f"4. Se `controlar_dispositivo` retornar `AGUARDANDO_CONFIRMACAO`, repasse claramente ao usuário que ele precisa responder SIM (ou !iot SIM se estiver falando consigo mesmo) ou NAO.\n"
+        f"REGRAS DE FORMATAÇÃO PARA WHATSAPP:\n"
+        f"• NUNCA use tabelas Markdown (|---|---|), NUNCA use `![imagem](...)`, NUNCA use `**negrito**` (no WhatsApp use apenas um asterisco: *negrito*) e NUNCA use títulos com `###`.\n"
+        f"• Use respostas curtas, naturais e bem organizadas com emojis e tópicos (`•`)."
     )
 
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": texto},
+    agora = time.time()
+    with state_lock:
+        hist_recente = [
+            {"role": item["role"], "content": item["content"]}
+            for item in historico_chat[remetente]
+            if (agora - item["ts"]) <= HISTORICO_TTL_SECONDS
+        ]
+
+    messages = [{"role": "system", "content": system_prompt}] + hist_recente + [
+        {"role": "user", "content": texto}
     ]
     contexto_turno = {"imagem_path": None}
     tools_chamadas = []
@@ -843,6 +889,12 @@ def processar_mensagem(remetente, texto):
                 LLM_PRIMARY_BASE_URL, LLM_PRIMARY_API_KEY, LLM_PRIMARY_MODEL, messages, use_tools=False
             )
             final_text = resp_final["choices"][0]["message"].get("content") or "Ações executadas com sucesso."
+
+        final_text = limpar_markdown_whatsapp(final_text)
+        with state_lock:
+            ts_now = time.time()
+            historico_chat[remetente].append({"role": "user", "content": texto, "ts": ts_now})
+            historico_chat[remetente].append({"role": "assistant", "content": final_text, "ts": ts_now})
 
         registrar_auditoria(
             remetente,
