@@ -50,6 +50,9 @@ views:
               perform_action: notify.mobile_app_sm_a175f
               data:
                 message: command_update_sensors
+                data:
+                  ttl: 0
+                  priority: high
           - type: button
             entity: input_boolean.modo_apresentacao_celular
             name: Modo Apresentação (15s)

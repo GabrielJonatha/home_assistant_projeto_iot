@@ -158,6 +158,9 @@
       continue_on_error: true
       data:
         message: "command_update_sensors"
+        data:
+          ttl: 0
+          priority: high
   mode: single
 
 - id: 'celular_publicar_telemetria_mqtt'
@@ -223,6 +226,9 @@
       continue_on_error: true
       data:
         message: "command_update_sensors"
+        data:
+          ttl: 0
+          priority: high
   mode: single
 
 # ==============================================================================
