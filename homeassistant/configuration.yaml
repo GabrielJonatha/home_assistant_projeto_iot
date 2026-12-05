@@ -9,9 +9,15 @@ http:
     - 0.0.0.0/0
     - ::/0
 
-# Carrega automaticamente o dashboard exportado em ui-lovelace.yaml
+# Carrega automaticamente o dashboard exportado em ui-lovelace.yaml na barra lateral
 lovelace:
-  mode: yaml
+  dashboards:
+    painel-iot:
+      mode: yaml
+      title: Monitoramento IoT
+      icon: mdi:home-analytics
+      show_in_sidebar: true
+      filename: ui-lovelace.yaml
 
 automation: !include automations.yaml
 
