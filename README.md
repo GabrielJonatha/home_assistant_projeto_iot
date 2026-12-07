@@ -1,10 +1,11 @@
 # Sistema IoT Inteligente com Agente LLM (Hermes)
 
-Projeto da **Unidade III** integrando **Home Assistant**, **Broker MQTT (Mosquitto)**, **Sensores Virtuais + Sensores Reais de Smartphone (Samsung SM-A175F)**, **WhatsApp (`whatsapp-web.js`)** e um **Agente LLM com Tool Calling** (via Groq API) com camada completa de segurança e governança.
+Projeto da **Unidade III** desenvolvido em dupla por **Gabriel Jonatha** e **Pedro Henrique**, integrando **Home Assistant**, **Broker MQTT (Mosquitto)**, **Sensores Virtuais + Sensores Reais de Smartphone (Samsung SM-A175F)**, **WhatsApp (`whatsapp-web.js`)** e um **Agente LLM com Tool Calling** (via Groq API) com camada completa de segurança e governança.
 
-> **Documentação complementar:**
-> - 📄 [Relatório Técnico (2–3 páginas)](docs/RELATORIO_TECNICO.md) — arquitetura, tools, decisões de segurança, desafios criativos e uso responsável de IA.
-> - 🎬 [Roteiro do Vídeo de 10 minutos](docs/ROTEIRO_VIDEO_10MIN.md) — guia cronometrado para apresentação e gravação.
+> **Documentação e Entregáveis:**
+> - 📄 [Relatório Técnico — 2 a 3 páginas (Markdown)](docs/RELATORIO_TECNICO.md) | [PDF pronto](docs/Relatorio_Tecnico_Projeto_IoT_Unidade_III.pdf)
+> - 📘 [Guia Explicativo de Códigos, Ferramentas e Escolhas (Markdown)](docs/GUIA_TECNICO_CODIGO_E_ESCOLHAS.md) | [PDF pronto](docs/Guia_Tecnico_Codigo_e_Escolhas.pdf)
+> - 🎬 [Roteiro Teleprompter do Vídeo de 10 minutos (Markdown)](docs/ROTEIRO_VIDEO_10MIN.md) | [PDF pronto](docs/Roteiro_Video_10min_Teleprompter.pdf)
 
 ---
 
@@ -154,4 +155,4 @@ docker exec -it iot-llm-agent python cli_whatsapp_simulator.py
 
 ## 7. Uso Responsável de IA
 
-O desenvolvimento deste projeto contou com apoio de assistentes de código baseados em IA para acelerar a estruturação do ambiente containerizado (`docker-compose.yml` e `.devcontainer` para GitHub Codespaces), refinar a integração de proxy reverso e dashboards YAML do Home Assistant, implementar a camada de segurança/persistência em SQLite do agente em Python e revisar a documentação técnica. Todas as decisões arquiteturais, configuração das credenciais, testes práticos com o broker MQTT, pareamento do smartphone físico (Home Assistant Companion App), integração real com o WhatsApp e validação ponta a ponta dos cenários de segurança foram conduzidos, depurados e verificados manualmente pelo autor.
+O desenvolvimento deste projeto contou com apoio de assistentes de código baseados em IA para acelerar a estruturação do ambiente containerizado (`docker-compose.yml` e `.devcontainer` para GitHub Codespaces), refinar a integração de proxy reverso e dashboards YAML do Home Assistant, implementar a camada de segurança/persistência em SQLite do agente em Python e revisar a documentação técnica. Todas as decisões arquiteturais, configuração das credenciais, testes práticos com o broker MQTT, pareamento do smartphone físico (Home Assistant Companion App), integração real com o WhatsApp e validação ponta a ponta dos cenários de segurança foram conduzidos, depurados e verificados manualmente pelos autores (Gabriel Jonatha e Pedro Henrique).

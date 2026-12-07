@@ -1,7 +1,7 @@
 # Relatório Técnico — Sistema IoT Inteligente com Agente LLM (Hermes)
 
 **Disciplina:** Internet das Coisas (IoT) — Projeto Unidade III  
-**Autor:** Gabriel Jonatha *(adicione o nome da dupla, se aplicável)*  
+**Autores (Dupla):** Gabriel Jonatha e Pedro Henrique  
 **Data:** Dezembro de 2026  
 **Repositório:** https://github.com/GabrielJonatha/home_assistant_projeto_iot  
 
@@ -73,10 +73,10 @@ Foram implementados **5 desafios criativos** (a ementa exige pelo menos 1):
 4. **Detecção de Anomalias e Falha de Sensor:** monitoramento contínuo que detecta saltos abruptos de temperatura (`≥ 5 °C` sobre a média recente) e watchdog que alerta após 25 segundos sem telemetria (`falha_sensor`).
 5. **Cenários por Contexto e Análise Comparativa:** modos `normal`/`dormir`/`ausente`/`estufa` persistidos em SQLite (WAL) e comando `/benchmark` comparando latência e assertividade de *tool calling* entre `openai/gpt-oss-120b` e `qwen/qwen3.8-27b`.
 
-**Principais aprendizados:** manter regras críticas no Home Assistant e travas de segurança (allowlist, 2FA e limites) no código Python — em vez de confiar apenas em instruções de prompt — provou-se essencial durante os testes reais (por exemplo, impedindo que o modelo pedisse confirmação 2FA sem registrar a pendência no backend). Além disso, a containerização com persistência em volume do workspace viabilizou operar toda a arquitetura na nuvem (GitHub Codespaces) com baixo custo zero e rápida recuperação após pausas.
+**Principais aprendizados:** manter regras críticas no Home Assistant e travas de segurança (allowlist, 2FA e limites) no código Python — em vez de confiar apenas em instruções de prompt — provou-se essencial durante os testes reais (por exemplo, impedindo que o modelo pedisse confirmação 2FA sem registrar a pendência no backend). Além disso, a containerização com persistência em volume do workspace viabilizou operar toda a arquitetura na nuvem (GitHub Codespaces) com custo zero e rápida recuperação após pausas.
 
 ---
 
 ## 5. Uso Responsável de IA
 
-Durante o desenvolvimento deste projeto, assistentes de código baseados em IA foram utilizados como apoio para estruturar a configuração do ambiente em nuvem (`.devcontainer` para GitHub Codespaces e `docker-compose.yml`), ajustar a configuração de proxy reverso e dashboards YAML do Home Assistant, implementar rotinas de persistência em SQLite, sanitização de Markdown e camada de segurança no `agent_service.py`, bem como organizar a documentação técnica. Todas as escolhas de arquitetura, configuração de chaves e números autorizados, integração prática com o smartphone real, testes ao vivo no WhatsApp e validação completa das regras de segurança e cenários de falha foram conduzidos e verificados diretamente pelo autor.
+Durante o desenvolvimento deste projeto, assistentes de código baseados em IA foram utilizados como apoio para estruturar a configuração do ambiente em nuvem (`.devcontainer` para GitHub Codespaces e `docker-compose.yml`), ajustar a configuração de proxy reverso e dashboards YAML do Home Assistant, implementar rotinas de persistência em SQLite, sanitização de Markdown e camada de segurança no `agent_service.py`, bem como organizar a documentação técnica. Todas as escolhas de arquitetura, configuração de chaves e números autorizados, integração prática com o smartphone real, testes ao vivo no WhatsApp e validação completa ponta a ponta das regras de segurança e cenários de falha foram conduzidos e verificados diretamente pelos autores (Gabriel Jonatha e Pedro Henrique).
