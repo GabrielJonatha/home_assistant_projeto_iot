@@ -231,6 +231,118 @@
           priority: high
   mode: single
 
+- id: 'celular_controle_brilho_mqtt'
+  alias: 'Celular Controle Brilho MQTT'
+  description: 'Ajusta o brilho da tela do SM-A175F (0 a 255) sob comando do Agente LLM via MQTT'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/brilho/set"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "command_screen_brightness_level"
+        data:
+          command: "{{ trigger.payload | int(128) }}"
+          ttl: 0
+          priority: high
+  mode: single
+
+- id: 'celular_controle_tts_mqtt'
+  alias: 'Celular Falar TTS MQTT'
+  description: 'Faz o SM-A175F falar uma frase em voz alta (TTS) sob comando do Agente LLM via MQTT'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/tts/set"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "TTS"
+        data:
+          tts_text: "{{ trigger.payload }}"
+          media_stream: "alarm_stream"
+          ttl: 0
+          priority: high
+  mode: queued
+  max: 3
+
+- id: 'celular_controle_som_mqtt'
+  alias: 'Celular Modo Som MQTT'
+  description: 'Altera o modo de campainha (normal, vibrate, silent) do SM-A175F via MQTT'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/som/set"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "command_ringer_mode"
+        data:
+          command: "{{ trigger.payload }}"
+          ttl: 0
+          priority: high
+  mode: single
+
+- id: 'celular_controle_volume_mqtt'
+  alias: 'Celular Controle Volume MQTT'
+  description: 'Altera o volume de mídia (0 a 15) do SM-A175F via MQTT'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/volume/set"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "command_volume_level"
+        data:
+          media_stream: "music_stream"
+          command: "{{ trigger.payload | int(8) }}"
+          ttl: 0
+          priority: high
+  mode: single
+
+- id: 'celular_controle_dnd_mqtt'
+  alias: 'Celular Controle Nao Perturbe MQTT'
+  description: 'Liga (priority_only) ou desliga (off) o modo Não Perturbe do SM-A175F via MQTT'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/dnd/set"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        message: "command_dnd"
+        data:
+          command: "{{ trigger.payload }}"
+          ttl: 0
+          priority: high
+  mode: single
+
+- id: 'celular_notificacao_push_mqtt'
+  alias: 'Celular Notificacao Push MQTT'
+  description: 'Envia notificação push personalizada ao SM-A175F sob comando do Agente LLM'
+  trigger:
+    - platform: mqtt
+      topic: "casa/celular/notificar/set"
+  condition: []
+  action:
+    - service: notify.mobile_app_sm_a175f
+      continue_on_error: true
+      data:
+        title: "{{ (trigger.payload_json.titulo | default('Hermes IoT')) }}"
+        message: "{{ (trigger.payload_json.mensagem | default('Alerta recebido')) }}"
+        data:
+          ttl: 0
+          priority: high
+  mode: queued
+  max: 5
+
 # ==============================================================================
 # OPCIONAL — PONTE DIRETA DOS SENSORES DO CELULAR PARA O MQTT PRINCIPAL
 # Descomente abaixo (e pare o sensor-virtual com: docker compose stop sensor-virtual)

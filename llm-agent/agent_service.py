@@ -481,6 +481,93 @@ TOOLS = [
             "parameters": {"type": "object", "properties": {}},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "ajustar_brilho_celular",
+            "description": "Ajusta em tempo real o brilho da tela do celular Samsung SM-A175F (de 0% a 100%) via Home Assistant.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "percentual": {
+                        "type": "number",
+                        "description": "Nível de brilho desejado de 0 a 100 (ex: 100 para máximo, 15 para baixo).",
+                    }
+                },
+                "required": ["percentual"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "falar_no_celular",
+            "description": "Faz o celular Samsung SM-A175F falar uma frase em voz alta (Text-to-Speech / TTS) em tempo real.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "mensagem": {
+                        "type": "string",
+                        "description": "Texto curto em português que o celular deve falar em voz alta (máximo 200 caracteres).",
+                    }
+                },
+                "required": ["mensagem"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ajustar_som_celular",
+            "description": "Controla o modo de campainha (normal, vibrate ou silent) e/ou o volume de mídia (0% a 100%) do celular Samsung SM-A175F em tempo real.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "modo": {
+                        "type": "string",
+                        "enum": ["normal", "vibrate", "silent"],
+                        "description": "Opcional: modo da campainha (normal, vibrate ou silent).",
+                    },
+                    "volume_pct": {
+                        "type": "number",
+                        "description": "Opcional: volume de mídia de 0 a 100%.",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "controlar_nao_perturbe",
+            "description": "Ativa ou desativa o modo Não Perturbe (Do Not Disturb) no celular Samsung SM-A175F em tempo real.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ativo": {
+                        "type": "boolean",
+                        "description": "true para ativar Não Perturbe, false para desativar.",
+                    }
+                },
+                "required": ["ativo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "enviar_notificacao_celular",
+            "description": "Envia uma notificação push instantânea com título e mensagem na tela do celular Samsung SM-A175F.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titulo": {"type": "string", "description": "Título curto da notificação."},
+                    "mensagem": {"type": "string", "description": "Corpo da notificação."},
+                },
+                "required": ["titulo", "mensagem"],
+            },
+        },
+    },
 ]
 
 ALLOWED_TOOL_NAMES = {t["function"]["name"] for t in TOOLS}
@@ -695,6 +782,70 @@ def executar_tool(nome, args, remetente, contexto_turno):
         else:
             res = {"status": "SEM_DADOS", "mensagem": "Ainda não há leituras suficientes para gerar o gráfico."}
         registrar_auditoria(remetente, "tool:gerar_grafico", res)
+        return res
+
+    if nome == "ajustar_brilho_celular":
+        try:
+            pct = max(0, min(100, int(round(float(args["percentual"])))))
+        except (KeyError, TypeError, ValueError):
+            return {"status": "BLOQUEADO", "erro": "Percentual de brilho inválido."}
+        nivel_255 = max(0, min(255, int(round(pct * 255 / 100.0))))
+        mqtt_client.publish("casa/celular/brilho/set", str(nivel_255))
+        res = {"status": "EXECUTADO", "percentual": pct, "nivel_android_0_255": nivel_255}
+        registrar_auditoria(remetente, "tool:ajustar_brilho_celular", res)
+        return res
+
+    if nome == "falar_no_celular":
+        msg_tts = str(args.get("mensagem", "")).strip()[:200]
+        if not msg_tts:
+            return {"status": "BLOQUEADO", "erro": "Mensagem vazia para TTS."}
+        mqtt_client.publish("casa/celular/tts/set", msg_tts)
+        res = {"status": "EXECUTADO", "tts_text": msg_tts}
+        registrar_auditoria(remetente, "tool:falar_no_celular", res)
+        return res
+
+    if nome == "ajustar_som_celular":
+        modo = args.get("modo")
+        vol_pct = args.get("volume_pct")
+        acoes = {}
+        if modo is not None:
+            modo_str = str(modo).strip().lower()
+            if modo_str not in {"normal", "vibrate", "silent"}:
+                registrar_auditoria(remetente, "bloqueio_allowlist", {"tool": "ajustar_som_celular", "modo": modo})
+                return {"status": "BLOQUEADO", "erro": "Modo de som inválido. Use normal, vibrate ou silent."}
+            mqtt_client.publish("casa/celular/som/set", modo_str)
+            acoes["modo_campainha"] = modo_str
+        if vol_pct is not None:
+            try:
+                pct = max(0, min(100, int(round(float(vol_pct)))))
+            except (TypeError, ValueError):
+                return {"status": "BLOQUEADO", "erro": "Volume inválido."}
+            nivel_15 = max(0, min(15, int(round(pct * 15 / 100.0))))
+            mqtt_client.publish("casa/celular/volume/set", str(nivel_15))
+            acoes["volume_pct"] = pct
+            acoes["nivel_android_0_15"] = nivel_15
+        if not acoes:
+            return {"status": "BLOQUEADO", "erro": "Informe modo e/ou volume_pct."}
+        res = {"status": "EXECUTADO", **acoes}
+        registrar_auditoria(remetente, "tool:ajustar_som_celular", res)
+        return res
+
+    if nome == "controlar_nao_perturbe":
+        ativo = bool(args.get("ativo", False))
+        comando_dnd = "priority_only" if ativo else "off"
+        mqtt_client.publish("casa/celular/dnd/set", comando_dnd)
+        res = {"status": "EXECUTADO", "nao_perturbe": ativo, "comando": comando_dnd}
+        registrar_auditoria(remetente, "tool:controlar_nao_perturbe", res)
+        return res
+
+    if nome == "enviar_notificacao_celular":
+        titulo = str(args.get("titulo", "Alerta Hermes IoT")).strip()[:80]
+        mensagem = str(args.get("mensagem", "")).strip()[:250]
+        if not mensagem:
+            return {"status": "BLOQUEADO", "erro": "Mensagem vazia."}
+        mqtt_client.publish("casa/celular/notificar/set", json.dumps({"titulo": titulo, "mensagem": mensagem}, ensure_ascii=False))
+        res = {"status": "EXECUTADO", "titulo": titulo, "mensagem": mensagem}
+        registrar_auditoria(remetente, "tool:enviar_notificacao_celular", res)
         return res
 
     return {"erro": "Tool desconhecida"}
@@ -929,6 +1080,7 @@ def processar_mensagem(remetente, texto):
         f"MAPA DO ECOSSISTEMA QUE VOCÊ MONITORA E CONTROLA:\n"
         f"• *Sensores Virtuais do Ambiente (MQTT):* temperatura (°C), umidade (%), luminosidade simulada (lx) e cenário de simulação — consulte com `ler_sensor` ou histórico com `consultar_historico`.\n"
         f"• *Celular Real do Usuário (Samsung SM-A175F via Home Assistant):* bateria (%), carregando/carregador/potência, saúde da bateria, temperatura real da bateria (°C), sensor de luz real do ambiente (lx), sinal/velocidade Wi-Fi, brilho da tela, passos e armazenamento — consulte com `ler_celular` (use `atualizar=true` se o usuário pedir para atualizar agora).\n"
+        f"• *Controles Ao Vivo no Celular Real:* você pode ajustar o brilho da tela (`ajustar_brilho_celular`), fazer o celular falar em voz alta (`falar_no_celular`), mudar modo de som/volume (`ajustar_som_celular`), ativar/desativar Não Perturbe (`controlar_nao_perturbe`) e enviar notificação push (`enviar_notificacao_celular`). (Obs.: lanterna/flash e ligar/desligar Wi-Fi são bloqueados pelo Android — explique isso claramente se pedirem.)\n"
         f"• *Clima Externo Real (Open-Meteo):* temperatura e umidade reais da cidade — consulte com `consultar_clima_externo`.\n"
         f"• *Atuadores Controláveis:* `ventilador`, `lampada` e `bomba_irrigacao` (ação crítica com 2FA) — controle com `controlar_dispositivo` e liste com `listar_dispositivos`.\n"
         f"REGRAS DE AÇÃO E SEGURANÇA:\n"

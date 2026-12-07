@@ -61,6 +61,85 @@ views:
             tap_action:
               action: toggle
 
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Brilho 100%
+            icon: mdi:brightness-7
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: command_screen_brightness_level
+                data:
+                  command: 255
+                  ttl: 0
+                  priority: high
+          - type: button
+            name: Brilho 15%
+            icon: mdi:brightness-4
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: command_screen_brightness_level
+                data:
+                  command: 38
+                  ttl: 0
+                  priority: high
+          - type: button
+            name: Falar Alerta (TTS)
+            icon: mdi:account-voice
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: TTS
+                data:
+                  tts_text: "Olá turma! Sistema IoT Hermes conectado em tempo real!"
+                  media_stream: alarm_stream
+                  ttl: 0
+                  priority: high
+
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Som Normal
+            icon: mdi:volume-high
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: command_ringer_mode
+                data:
+                  command: normal
+                  ttl: 0
+                  priority: high
+          - type: button
+            name: Modo Vibrar
+            icon: mdi:vibrate
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: command_ringer_mode
+                data:
+                  command: vibrate
+                  ttl: 0
+                  priority: high
+          - type: button
+            name: Não Perturbe OFF
+            icon: mdi:minus-circle-off
+            tap_action:
+              action: perform-action
+              perform_action: notify.mobile_app_sm_a175f
+              data:
+                message: command_dnd
+                data:
+                  command: "off"
+                  ttl: 0
+                  priority: high
+
       - type: entities
         title: Telemetria em Tempo Real — Samsung SM-A175F
         show_header_toggle: false
