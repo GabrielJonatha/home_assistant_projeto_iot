@@ -114,6 +114,13 @@ waClient.on('message_create', async (msg) => {
             console.warn(`[H3-Bridge] [SEGURANÇA] Mensagem ignorada de não autorizado: ${senderId} (raw: ${msg.from})`);
             return;
         }
+        if (texto.toLowerCase().startsWith('!iot ')) {
+            texto = texto.slice(5).trim();
+            if (!texto) return;
+        } else if (!texto.startsWith('/')) {
+            // Conversa normal sem prefixo !iot ou comando / — bot ignora
+            return;
+        }
         remetenteFinal = msg.from;
     }
 
